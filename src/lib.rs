@@ -7,6 +7,7 @@ pub mod cpu;
 pub mod encoder;
 pub mod instruction;
 pub mod interrupt;
+pub mod nano;
 pub mod peripheral;
 pub mod program;
 pub mod runner;
