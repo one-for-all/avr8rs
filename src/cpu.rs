@@ -12,7 +12,7 @@ pub struct CPU {
     pub prog_mem: Vec<u16>,
     pub prog_bytes: Vec<u8>,
     pub pc: u32,     // program counter
-    pub cycles: u32, // clock cycle counter
+    pub cycles: u32, // clock cycle counter // TODO: change to u64
 
     pub pending_interrupts: [Option<AVRInterruptConfig>; MAX_INTERRUPTS], // TODO: optimize this data structure for space
     pub next_clock_event: Option<Box<AVRClockEventEntry>>,

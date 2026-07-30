@@ -16,8 +16,9 @@ impl ArduinoNano {
     }
 
     pub fn step(&mut self, dt: Float, mut i2c_bus: Option<&mut I2CBus>) {
-        let steps = (dt * DEFAULT_FREQ as Float) as usize;
-        for _ in 0..steps {
+        let cycles = (dt * DEFAULT_FREQ as Float) as u32;
+        let end_cycles = self.atmega328p.cpu.cycles + cycles;
+        while self.atmega328p.cpu.cycles < end_cycles {
             self.atmega328p.step(i2c_bus.as_deref_mut());
         }
     }
