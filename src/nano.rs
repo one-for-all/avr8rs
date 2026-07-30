@@ -15,10 +15,10 @@ impl ArduinoNano {
         }
     }
 
-    pub fn step(&mut self, dt: Float, i2c_bus: Option<&mut I2CBus>) {
+    pub fn step(&mut self, dt: Float, mut i2c_bus: Option<&mut I2CBus>) {
         let steps = (dt * DEFAULT_FREQ as Float) as usize;
         for _ in 0..steps {
-            self.atmega328p.step(i2c_bus);
+            self.atmega328p.step(i2c_bus.as_deref_mut());
         }
     }
 }
