@@ -53,6 +53,14 @@ pub struct AVRUSART {
     pub txc: AVRInterruptConfig,
 
     pub buf: Vec<u8>, // buffer for string outputs
+
+    /// Everything the program has transmitted, kept whole.
+    ///
+    /// `buf` is a line buffer -- it is emptied every newline, once the line has
+    /// been logged -- so it cannot serve as a transcript. A host that shows a
+    /// serial monitor reads this instead, and is responsible for trimming it if
+    /// it does not want it to grow for the life of the program.
+    pub tx: Vec<u8>,
 }
 
 impl AVRUSART {
@@ -79,6 +87,7 @@ impl AVRUSART {
             udre: urde,
             txc,
             buf: Vec::new(),
+            tx: Vec::new(),
         }
     }
 
@@ -110,6 +119,7 @@ impl AVRUSART {
             self.config.UDR as u16,
             Box::new(|atmega, value, _, _, _| {
                 atmega.usart.buf.push(value);
+                atmega.usart.tx.push(value);
                 if value == b'\n' || value == b'\r' {
                     if atmega.usart.buf.len() > 1 {
                         // ignore "\r" left from"\n\r"
