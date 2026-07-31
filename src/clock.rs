@@ -1,4 +1,4 @@
-use crate::{atmega328p::ATMega328P, cpu::CPU, peripheral::i2c::bus::I2CBus};
+use crate::{atmega328p::ATMega328P, peripheral::i2c::bus::I2CBus};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum AVRClockEventType {

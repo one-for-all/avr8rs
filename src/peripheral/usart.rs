@@ -2,7 +2,6 @@ use std::collections::HashMap;
 
 use crate::{
     atmega328p::{ATMega328P, PeripheralMemoryWriteHook},
-    cpu::CPU,
     flog,
     interrupt::AVRInterruptConfig,
     ternary,

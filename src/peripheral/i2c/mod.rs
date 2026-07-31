@@ -3,9 +3,9 @@ use std::{collections::HashMap, panic};
 use crate::{
     atmega328p::{ATMega328P, PeripheralMemoryWriteHook},
     clock::AVRClockEventType,
-    cpu::{self, CPU},
+    cpu::CPU,
     interrupt::AVRInterruptConfig,
-    peripheral::i2c::{self, bus::I2CBus},
+    peripheral::i2c::bus::I2CBus,
 };
 
 pub mod bus;

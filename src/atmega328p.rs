@@ -5,8 +5,8 @@ use crate::{
     instruction::avr_instruction,
     interrupt::avr_interrupt,
     peripheral::{
-        eeprom::{AVREEPROM, AVREEPROMConfig, EEPROM_CONFIG},
-        i2c::{AVRI2C, TWI_CONFIG, TWIConfig, bus::I2CBus},
+        eeprom::{AVREEPROM, EEPROM_CONFIG},
+        i2c::{AVRI2C, TWI_CONFIG, bus::I2CBus},
         port::{AVRIOPort, PORTB_CONFIG, PORTC_CONFIG, PORTD_CONFIG},
         timer::{AVRTimer, NUM_TIMERS, TIMER_0_CONFIG, TIMER_1_CONFIG},
         usart::{AVRUSART, USART0_CONFIG},

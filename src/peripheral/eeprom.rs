@@ -1,7 +1,7 @@
-use std::{collections::HashMap, mem};
+use std::collections::HashMap;
 
 use crate::{
-    atmega328p::{ATMega328P, PeripheralMemoryWriteHook},
+    atmega328p::PeripheralMemoryWriteHook,
     interrupt::AVRInterruptConfig,
 };
 

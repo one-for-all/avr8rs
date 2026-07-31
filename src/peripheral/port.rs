@@ -101,7 +101,7 @@ impl AVRIOPort {
         if self.last_pin != new_pin {
             for index in 0..8 {
                 if (new_pin & (1 << index)) != (self.last_pin & (1 << index)) {
-                    let value = (new_pin & (1 << index)) != 0;
+                    let _value = (new_pin & (1 << index)) != 0;
                     // TODO: implement interrupt and listener
                     // self.toggleInterrupt(index, value);
                     // self.externalClockListeners[index]?.(value);

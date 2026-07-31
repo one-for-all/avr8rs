@@ -124,7 +124,7 @@ impl CPU {
             }
         }
 
-        if let Some(x) = &self.next_clock_event {
+        if let Some(_x) = &self.next_clock_event {
             // println!("next clock event, cycles: {}", x.cycles);
         }
     }
