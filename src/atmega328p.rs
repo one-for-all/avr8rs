@@ -8,7 +8,7 @@ use crate::{
         eeprom::{AVREEPROM, AVREEPROMConfig, EEPROM_CONFIG},
         i2c::{AVRI2C, TWI_CONFIG, TWIConfig, bus::I2CBus},
         port::{AVRIOPort, PORTB_CONFIG, PORTC_CONFIG, PORTD_CONFIG},
-        timer::{AVRTimer, TIMER_0_CONFIG},
+        timer::{AVRTimer, NUM_TIMERS, TIMER_0_CONFIG, TIMER_1_CONFIG},
         usart::{AVRUSART, USART0_CONFIG},
     },
     program::load_hex,
@@ -23,7 +23,7 @@ pub struct ATMega328P {
     pub cpu: CPU,
 
     // peripherals
-    pub timer0: AVRTimer,
+    pub timers: [AVRTimer; NUM_TIMERS], // 0, 1
     pub usart: AVRUSART,
     pub ports: [AVRIOPort; 3], // B, C, D
     pub i2c: AVRI2C,
@@ -39,7 +39,8 @@ impl ATMega328P {
         let prog = load_hex(&hex);
         let mut cpu = CPU::new(prog);
 
-        let timer0 = AVRTimer::new(TIMER_0_CONFIG);
+        let timer0 = AVRTimer::new(TIMER_0_CONFIG, 0);
+        let timer1 = AVRTimer::new(TIMER_1_CONFIG, 1);
         let usart = AVRUSART::new(USART0_CONFIG, freq_hz);
         let port_b = AVRIOPort::new(PORTB_CONFIG);
         let port_c = AVRIOPort::new(PORTC_CONFIG);
@@ -51,11 +52,10 @@ impl ATMega328P {
 
         let mut write_hooks: HashMap<u16, PeripheralMemoryWriteHook> = HashMap::new();
 
-        // Timer
-        timer0.add_TCNT_read_hook(&mut read_hooks);
-        timer0.add_TCNT_write_hook(&mut write_hooks);
-        timer0.add_TCCRB_write_hook(&mut write_hooks);
-        timer0.add_TIMSK_write_hook(&mut write_hooks);
+        // Timers
+        timer0.add_hooks(&mut read_hooks, &mut write_hooks);
+        timer1.add_hooks(&mut read_hooks, &mut write_hooks);
+        let timers = [timer0, timer1];
 
         // Universal Synchronous/Asynchronous Receiver Transmitter
         usart.add_ucsrb_handler(&mut write_hooks);
@@ -81,7 +81,7 @@ impl ATMega328P {
 
         let atmega328p = Self {
             cpu,
-            timer0,
+            timers,
             usart,
             ports,
             i2c,

@@ -1,8 +1,9 @@
 use crate::{atmega328p::ATMega328P, cpu::CPU, peripheral::i2c::bus::I2CBus};
 
-#[derive(Clone)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum AVRClockEventType {
-    Count,
+    /// Counting event of `ATMega328P::timers[index]`
+    Count(usize),
     USART,
     I2C,
     EEPROMFinish,        // TODO(EEPROM): better naming

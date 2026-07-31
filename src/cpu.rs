@@ -138,7 +138,7 @@ impl CPU {
         while self
             .next_clock_event
             .as_ref()
-            .is_some_and(|x| matches!(&x.event_type, event_type))
+            .is_some_and(|x| x.event_type == event_type)
         {
             let event = self.next_clock_event.take();
             self.next_clock_event = event.unwrap().next;
@@ -151,14 +151,14 @@ impl CPU {
         }
         let mut clock_event = last_item.as_mut().unwrap();
         loop {
-            assert!(!matches!(&clock_event.event_type, event_type));
+            assert!(clock_event.event_type != event_type);
             if clock_event.next.is_none() {
                 break;
             }
             if clock_event
                 .next
                 .as_ref()
-                .is_some_and(|x| matches!(&x.event_type, event_type))
+                .is_some_and(|x| x.event_type == event_type)
             {
                 let next = clock_event.next.take();
                 clock_event.next = next.unwrap().next;
