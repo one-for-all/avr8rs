@@ -16,7 +16,7 @@ pub fn load_hex(source: &str) -> Vec<u8> {
             n_bytes += bytes as usize;
         }
     }
-    println!("number of instructions: {}", n_bytes / 2);
+    // println!("number of instructions: {}", n_bytes / 2);
 
     prog
 }
