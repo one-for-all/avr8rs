@@ -240,7 +240,7 @@ pub fn avr_instruction(atmega: &mut ATMega328P) {
                     1
                 };
                 atmega.cpu.pc += skip_size;
-                atmega.cpu.cycles += skip_size;
+                atmega.cpu.cycles += skip_size as u64;
             }
         }
         instructions::Instruction::CPI => {
@@ -654,7 +654,7 @@ pub fn avr_instruction(atmega: &mut ATMega328P) {
                 } else {
                     1
                 };
-                atmega.cpu.cycles += skip_size;
+                atmega.cpu.cycles += skip_size as u64;
                 atmega.cpu.pc += skip_size;
             }
         }
@@ -668,7 +668,7 @@ pub fn avr_instruction(atmega: &mut ATMega328P) {
                 } else {
                     1
                 };
-                atmega.cpu.cycles += skip_size;
+                atmega.cpu.cycles += skip_size as u64;
                 atmega.cpu.pc += skip_size;
             }
         }
@@ -709,7 +709,7 @@ pub fn avr_instruction(atmega: &mut ATMega328P) {
                 } else {
                     1
                 };
-                atmega.cpu.cycles += skip_size;
+                atmega.cpu.cycles += skip_size as u64;
                 atmega.cpu.pc += skip_size;
             }
         }
@@ -722,7 +722,7 @@ pub fn avr_instruction(atmega: &mut ATMega328P) {
                 } else {
                     1
                 };
-                atmega.cpu.cycles += skip_size;
+                atmega.cpu.cycles += skip_size as u64;
                 atmega.cpu.pc += skip_size;
             }
         }

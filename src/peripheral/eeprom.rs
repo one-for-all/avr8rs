@@ -22,9 +22,9 @@ pub struct AVREEPROMConfig {
     EEARH: u8,
 
     /** The amount of clock cycles erase takes */
-    erase_cycles: u32,
+    erase_cycles: u64,
     /** The amount of clock cycles a write takes */
-    write_cycles: u32,
+    write_cycles: u64,
 }
 
 pub const EEPROM_CONFIG: AVREEPROMConfig = AVREEPROMConfig {
@@ -41,8 +41,8 @@ pub struct AVREEPROM {
     pub config: AVREEPROMConfig,
     eer: AVRInterruptConfig,
 
-    write_enabled_cycles: u32,
-    write_complete_cycles: u32,
+    write_enabled_cycles: u64,
+    write_complete_cycles: u64,
 
     pub memory: Vec<u8>,
 }

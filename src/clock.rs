@@ -13,7 +13,7 @@ pub enum AVRClockEventType {
 pub type AVRClockEventCallback = Box<dyn Fn(&mut ATMega328P, Option<&mut I2CBus>, bool, bool)>;
 
 pub struct AVRClockEventEntry {
-    pub cycles: u32,
+    pub cycles: u64,
     pub callback: AVRClockEventCallback,
     pub event_type: AVRClockEventType,
     pub next: Option<Box<AVRClockEventEntry>>,

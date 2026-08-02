@@ -12,7 +12,7 @@ pub struct CPU {
     pub prog_mem: Vec<u16>,
     pub prog_bytes: Vec<u8>,
     pub pc: u32,     // program counter
-    pub cycles: u32, // clock cycle counter // TODO: change to u64
+    pub cycles: u64, // clock cycle counter
 
     pub pending_interrupts: [Option<AVRInterruptConfig>; MAX_INTERRUPTS], // TODO: optimize this data structure for space
     pub next_clock_event: Option<Box<AVRClockEventEntry>>,
@@ -89,7 +89,7 @@ impl CPU {
     pub fn add_clock_event(
         &mut self,
         callback: AVRClockEventCallback,
-        cycles: u32,
+        cycles: u64,
         event_type: AVRClockEventType,
     ) {
         // println!("add clock event, cycles: {}", cycles);
@@ -175,7 +175,7 @@ impl CPU {
         &mut self,
         callback: AVRClockEventCallback,
         event_type: AVRClockEventType,
-        cycles: u32,
+        cycles: u64,
     ) -> bool {
         if self.clear_clock_event(event_type.clone()) {
             self.add_clock_event(callback, cycles, event_type);

@@ -57,7 +57,7 @@ pub struct AVRTimer {
     pub max: u16,
 
     pub config: AVRTimerConfig,
-    pub last_cycle: u32,
+    pub last_cycle: u64,
 
     pub ocra: u16,
     pub next_ocra: u16,
@@ -312,16 +312,16 @@ impl ATMega328P {
     }
 
     pub fn count_timer(&mut self, index: usize, reschedule: bool, external: bool) {
-        let divider = self.timers[index].divider as u32;
+        let divider = self.timers[index].divider as u64;
         let last_cycle = self.timers[index].last_cycle;
         let cycles = self.cpu.cycles;
         let delta = cycles - last_cycle;
         if (divider != 0 && delta >= divider) || external {
             let counter_delta = if external { 1 } else { delta / divider };
             self.timers[index].last_cycle += counter_delta * divider;
-            let val = self.timers[index].tcnt as u32;
+            let val = self.timers[index].tcnt as u64;
             // timer mode, assume is normal
-            let TOP = self.timers[index].top() as u32;
+            let TOP = self.timers[index].top() as u64;
             let new_val = (val + counter_delta) % (TOP + 1);
             let overflow = val + counter_delta > TOP;
             // A CPU write overrides all counter clear or count operations
@@ -333,7 +333,7 @@ impl ATMega328P {
 
             // Output compare A: did the counter step over OCRA within
             // (val, val + counter_delta], wrapping at TOP?
-            let ocra = self.timers[index].ocra as u32;
+            let ocra = self.timers[index].ocra as u64;
             if counter_delta > 0 && ocra <= TOP {
                 let matched = if counter_delta > TOP {
                     true // wrapped all the way around, so every value was hit
@@ -350,7 +350,7 @@ impl ATMega328P {
 
             // OCRUpdateMode.Bottom only occurs in Phase Correct modes, handled by phasePwmCount().
             // Thus we only handle TOVUpdateMode.Top or TOVUpdateMode.Max here.
-            if overflow && TOP == self.timers[index].max as u32 {
+            if overflow && TOP == self.timers[index].max as u64 {
                 let ovf = self.timers[index].ovf;
                 self.cpu.set_interrupt_flag(ovf);
             }
@@ -362,7 +362,7 @@ impl ATMega328P {
         }
         if self.timers[index].update_divider {
             let cs = self.timer_cs(index);
-            let timer01_dividers: [u32; 8] = [0, 1, 8, 64, 256, 1024, 0, 0];
+            let timer01_dividers: [u64; 8] = [0, 1, 8, 64, 256, 1024, 0, 0];
             let new_divider = timer01_dividers[cs as usize];
 
             self.timers[index].last_cycle = ternary!(new_divider, self.cpu.cycles, 0);

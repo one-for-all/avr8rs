@@ -215,8 +215,8 @@ impl ATMega328P {
         self.usart.baud_rate(&self.cpu.data)
     }
 
-    pub fn usart_cycles_per_char(&self) -> u32 {
-        self.usart.cycles_per_char(&self.cpu.data) as u32
+    pub fn usart_cycles_per_char(&self) -> u64 {
+        self.usart.cycles_per_char(&self.cpu.data) as u64
     }
 }
 
@@ -236,7 +236,7 @@ mod usart_tests {
     fn TXCIE_trigger() {
         // Arrange
         let mut atmega = ATMega328P::new("", DEFAULT_FREQ);
-        let cycles: u32 = 1_000_000;
+        let cycles: u64 = 1_000_000;
 
         // Act
         atmega.write_data(USART0_CONFIG.UCSRB as u16, UCSRB_TXCIE | UCSRB_TXEN);
