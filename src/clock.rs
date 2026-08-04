@@ -5,6 +5,9 @@ pub enum AVRClockEventType {
     /// Counting event of `ATMega328P::timers[index]`
     Count(usize),
     USART,
+    /// A byte arriving on USART RX, kept apart from `USART` so that clearing
+    /// one direction's pending event does not cancel the other's.
+    USARTReceive,
     I2C,
     EEPROMFinish,        // TODO(EEPROM): better naming
     EEPROMWriteComplete, // TODO(EEPROM): better naming

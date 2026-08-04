@@ -1,18 +1,21 @@
 use std::collections::HashMap;
 
 use crate::{
-    atmega328p::{ATMega328P, PeripheralMemoryWriteHook},
+    atmega328p::{ATMega328P, PeripheralMemoryReadHook, PeripheralMemoryWriteHook},
     flog,
     interrupt::AVRInterruptConfig,
     ternary,
 };
 
 // Register consts
+pub const UCSRA_RXC: u8 = 0x80; // USART Receive Complete, 1 << 7
 pub const UCSRA_TXC: u8 = 0x40; // USART Transmit Complete, 1 << 6
 const UCSRA_UDRE: u8 = 0x20; // USART Data Register Empty
 pub const UCSRA_U2X: u8 = 0x2; // Double the USART Transmission Speed
+const UCSRB_RXCIE: u8 = 0x80; // RX Complete Interrupt Enable
 const UCSRB_TXCIE: u8 = 0x40; // TX Complete Interrupt Enable
 const UCSRB_UDRIE: u8 = 0x20; // USART Data Register Empty Interrupt Enable
+pub const UCSRB_RXEN: u8 = 0x10; // Receiver Enable
 pub const UCSRB_TXEN: u8 = 0x8; // Transmitter Enable
 const UCSRB_UCSZ2: u8 = 1 << 2; // Character Size 2
 const UCSRC_UPM1: u8 = 0x20; // Parity Mode 1
@@ -24,6 +27,7 @@ const UCSRC_UCSZ0: u8 = 0x2; // Character Size 0
 pub struct USARTConfig {
     pub data_register_empty_interrupt: u8, // interrupt hander address on data register empty
     pub tx_complete_interrupt: u8, // interrupt hander address on transmit complete for a frame
+    pub rx_complete_interrupt: u8, // interrupt hander address on receive complete for a frame
 
     pub UCSRA: u8, // register A address
     pub UCSRB: u8, // B address
@@ -36,6 +40,7 @@ pub struct USARTConfig {
 pub const USART0_CONFIG: USARTConfig = USARTConfig {
     data_register_empty_interrupt: 0x26,
     tx_complete_interrupt: 0x28,
+    rx_complete_interrupt: 0x24,
     UCSRA: 0xc0,
     UCSRB: 0xc1,
     UCSRC: 0xc2,
@@ -51,6 +56,7 @@ pub struct AVRUSART {
 
     pub udre: AVRInterruptConfig,
     pub txc: AVRInterruptConfig,
+    pub rxc: AVRInterruptConfig,
 
     pub buf: Vec<u8>, // buffer for string outputs
 
@@ -61,6 +67,20 @@ pub struct AVRUSART {
     /// serial monitor reads this instead, and is responsible for trimming it if
     /// it does not want it to grow for the life of the program.
     pub tx: Vec<u8>,
+
+    /// Bytes the host has sent that have not reached the program yet, oldest
+    /// first.
+    ///
+    /// Filled by [`ATMega328P::usart_receive`] and drained one character time
+    /// apart, so a line pasted in at once arrives at the configured baud rate
+    /// rather than all inside a single instruction. Bytes sent before the
+    /// program enables the receiver wait here instead of being dropped --
+    /// nothing types at a board that has not run `Serial.begin` yet on purpose.
+    pub rx: Vec<u8>,
+
+    /// Whether a character is currently on the wire, i.e. a delivery is already
+    /// scheduled. Only one is in flight at a time; the rest of `rx` waits.
+    pub receiving: bool,
 }
 
 impl AVRUSART {
@@ -81,13 +101,24 @@ impl AVRUSART {
             enable_mask: UCSRB_TXCIE,
             inverse_flag: false,
         };
+        let rxc = AVRInterruptConfig {
+            address: config.rx_complete_interrupt,
+            flag_register: config.UCSRA as u16,
+            flag_mask: UCSRA_RXC,
+            enable_register: config.UCSRB as u16,
+            enable_mask: UCSRB_RXCIE,
+            inverse_flag: false,
+        };
         Self {
             config,
             freq_hz,
             udre: urde,
             txc,
+            rxc,
             buf: Vec::new(),
             tx: Vec::new(),
+            rx: Vec::new(),
+            receiving: false,
         }
     }
 
@@ -96,18 +127,28 @@ impl AVRUSART {
         write_hooks.insert(
             self.config.UCSRB as u16,
             Box::new(|atmega, value, old_value, _, _| {
-                // cpu.update_interrupt_enable(cpu.usart.rxc, value);
+                atmega.cpu.update_interrupt_enable(atmega.usart.rxc, value);
                 atmega.cpu.update_interrupt_enable(atmega.usart.udre, value);
                 atmega.cpu.update_interrupt_enable(atmega.usart.txc, value);
-                // if value & UCSRB_RXEN && old_value & UCSRB_RXEN {
-                //     cpu.clear_interrupt(cpu.usart.rxc, true);
-                // }
+                if value & UCSRB_RXEN == 0 && old_value & UCSRB_RXEN != 0 {
+                    // Switching the receiver off drops whatever it was holding
+                    let rxc = atmega.usart.rxc;
+                    atmega.cpu.clear_interrupt(&rxc, true);
+                }
                 if value & UCSRB_TXEN != 0 && old_value & UCSRB_TXEN == 0 {
                     // Enabling the transmission - mark UDR as empty
                     atmega.cpu.set_interrupt_flag(atmega.usart.udre);
                 }
                 atmega.cpu.data[atmega.usart.config.UCSRB as usize] = value;
                 // cpu.onConfigurationChange
+
+                if value & UCSRB_RXEN != 0 && old_value & UCSRB_RXEN == 0 {
+                    // The receiver is on now, so anything sent while it was off
+                    // -- typed before `Serial.begin` ran -- can start arriving.
+                    // It has to happen after the write lands: the delay before
+                    // the first byte is read off the baud rate registers.
+                    atmega.usart_receive_next();
+                }
 
                 true
             }),
@@ -148,6 +189,26 @@ impl AVRUSART {
                 atmega.cpu.clear_interrupt(&urde, true);
 
                 false
+            }),
+        );
+    }
+
+    /// Reading UDR takes the received byte out of the receiver.
+    ///
+    /// The byte itself is already sitting in the data register -- delivery put
+    /// it there -- so this is about the side effects: RX Complete goes away
+    /// (which is what a sketch polling `UCSRA & RXC` waits on, the interrupt
+    /// having been cleared for it when its handler ran), and the next byte on
+    /// the wire may start arriving.
+    pub fn add_udr_read_hook(&self, read_hooks: &mut HashMap<u16, PeripheralMemoryReadHook>) {
+        read_hooks.insert(
+            self.config.UDR as u16,
+            Box::new(|atmega, addr| {
+                let data = atmega.cpu.get_data(addr);
+                let rxc = atmega.usart.rxc;
+                atmega.cpu.clear_interrupt(&rxc, true);
+                atmega.usart_receive_next();
+                data
             }),
         );
     }
@@ -197,6 +258,49 @@ impl AVRUSART {
     }
 }
 
+/// Receiving over USART
+impl ATMega328P {
+    /// Send `bytes` to the program, as a serial monitor's input box does.
+    ///
+    /// They queue behind anything still arriving and are handed over one
+    /// character time apart, so a whole line pasted in takes as long to arrive
+    /// as the baud rate says it should -- long enough for the program to read
+    /// each byte out before the next lands on top of it.
+    pub fn usart_receive(&mut self, bytes: &[u8]) {
+        self.usart.rx.extend_from_slice(bytes);
+        self.usart_receive_next();
+    }
+
+    /// Put the next queued byte on the wire, if the receiver is free to take it.
+    ///
+    /// Called whenever that might have changed: a byte was sent, the program
+    /// read the last one, the receiver was switched on, or a delivery finished.
+    pub(crate) fn usart_receive_next(&mut self) {
+        if self.usart.receiving || self.usart.rx.is_empty() {
+            return;
+        }
+        if self.cpu.get_data(self.usart.config.UCSRB as u16) & UCSRB_RXEN == 0 {
+            return;
+        }
+
+        self.usart.receiving = true;
+        self.cpu.add_clock_event(
+            Box::new(|atmega: &mut ATMega328P, _, _, _| {
+                atmega.usart.receiving = false;
+                if !atmega.usart.rx.is_empty() {
+                    let byte = atmega.usart.rx.remove(0);
+                    let udr = atmega.usart.config.UDR as u16;
+                    atmega.cpu.set_data(udr, byte);
+                    atmega.cpu.set_interrupt_flag(atmega.usart.rxc);
+                }
+                atmega.usart_receive_next();
+            }),
+            self.usart_cycles_per_char(),
+            crate::clock::AVRClockEventType::USARTReceive,
+        );
+    }
+}
+
 /// USART settings access methods
 impl ATMega328P {
     pub fn usart_stop_bits(&self) -> usize {
@@ -225,10 +329,31 @@ mod usart_tests {
     use crate::{
         atmega328p::{ATMega328P, DEFAULT_FREQ},
         peripheral::usart::{
-            UCSRA_TXC, UCSRA_U2X, UCSRA_UDRE, UCSRB_TXCIE, UCSRB_TXEN, UCSRB_UCSZ2, UCSRB_UDRIE,
-            UCSRC_UCSZ0, UCSRC_UCSZ1, UCSRC_USBS, USART0_CONFIG,
+            UCSRA_RXC, UCSRA_TXC, UCSRA_U2X, UCSRA_UDRE, UCSRB_RXCIE, UCSRB_RXEN, UCSRB_TXCIE,
+            UCSRB_TXEN, UCSRB_UCSZ2, UCSRB_UDRIE, UCSRC_UCSZ0, UCSRC_UCSZ1, UCSRC_USBS,
+            USART0_CONFIG,
         },
     };
+
+    /// A board configured the way `Serial.begin(9600)` leaves one: 8N1, and the
+    /// receiver on with its interrupt enabled.
+    fn listening() -> ATMega328P {
+        let mut atmega = ATMega328P::new("", DEFAULT_FREQ);
+        atmega.write_data(USART0_CONFIG.UCSRC as u16, UCSRC_UCSZ0 | UCSRC_UCSZ1);
+        atmega.write_data(USART0_CONFIG.UBRRH as u16, 0);
+        atmega.write_data(USART0_CONFIG.UBRRL as u16, 103); // 16e6 / (16 * 104) = 9615
+        atmega.write_data(
+            USART0_CONFIG.UCSRB as u16,
+            UCSRB_RXEN | UCSRB_RXCIE | UCSRB_TXEN,
+        );
+        atmega
+    }
+
+    /// Run out the character time a byte spends arriving.
+    fn wait_for_a_char(atmega: &mut ATMega328P) {
+        atmega.cpu.cycles += atmega.usart_cycles_per_char();
+        atmega.tick(None);
+    }
 
     /// TX Complete Interrupt Enable bit
     #[test]
@@ -335,6 +460,95 @@ mod usart_tests {
         atmega.write_data(USART0_CONFIG.UCSRC as u16, UCSRC_UCSZ0 | UCSRC_UCSZ1);
         atmega.write_data(USART0_CONFIG.UCSRB as u16, UCSRB_UCSZ2);
         assert_eq!(atmega.usart_bits_per_char(), 9);
+    }
+
+    /// A sent byte lands in UDR a character time later, with RX Complete set
+    /// and its interrupt queued.
+    #[test]
+    fn receive_a_byte() {
+        // Arrange
+        let mut atmega = listening();
+
+        // Act
+        atmega.usart_receive(b"A");
+
+        // Assert: nothing has arrived yet -- it is still on the wire
+        assert_eq!(atmega.cpu.data[USART0_CONFIG.UCSRA as usize] & UCSRA_RXC, 0);
+
+        // Act
+        wait_for_a_char(&mut atmega);
+
+        // Assert
+        assert_eq!(atmega.cpu.data[USART0_CONFIG.UDR as usize], b'A');
+        assert_ne!(atmega.cpu.data[USART0_CONFIG.UCSRA as usize] & UCSRA_RXC, 0);
+        assert_eq!(
+            atmega.cpu.next_interrupt,
+            USART0_CONFIG.rx_complete_interrupt as i16
+        );
+    }
+
+    /// A line arrives one byte at a time, each one waiting for the program to
+    /// read the one before it out of UDR.
+    #[test]
+    fn receive_a_line_in_order() {
+        // Arrange
+        let mut atmega = listening();
+        atmega.usart_receive(b"hi");
+
+        // Act/Assert
+        wait_for_a_char(&mut atmega);
+        assert_eq!(atmega.read_data(USART0_CONFIG.UDR as u16), b'h');
+        // Reading it clears RX Complete, and the next byte is not there yet
+        assert_eq!(atmega.cpu.data[USART0_CONFIG.UCSRA as usize] & UCSRA_RXC, 0);
+
+        wait_for_a_char(&mut atmega);
+        assert_eq!(atmega.read_data(USART0_CONFIG.UDR as u16), b'i');
+        assert!(atmega.usart.rx.is_empty());
+    }
+
+    /// Bytes sent before `Serial.begin` wait for the receiver rather than being
+    /// dropped -- a serial monitor is open before the sketch has booted.
+    #[test]
+    fn receive_before_the_receiver_is_enabled() {
+        // Arrange
+        let mut atmega = ATMega328P::new("", DEFAULT_FREQ);
+        atmega.write_data(USART0_CONFIG.UCSRC as u16, UCSRC_UCSZ0 | UCSRC_UCSZ1);
+
+        // Act
+        atmega.usart_receive(b"A");
+        atmega.cpu.cycles += 100_000;
+        atmega.tick(None);
+
+        // Assert: still queued, since nothing is listening
+        assert_eq!(atmega.usart.rx, b"A");
+        assert_eq!(atmega.cpu.data[USART0_CONFIG.UCSRA as usize] & UCSRA_RXC, 0);
+
+        // Act
+        atmega.write_data(USART0_CONFIG.UCSRB as u16, UCSRB_RXEN);
+        wait_for_a_char(&mut atmega);
+
+        // Assert
+        assert_eq!(atmega.cpu.data[USART0_CONFIG.UDR as usize], b'A');
+        assert_ne!(atmega.cpu.data[USART0_CONFIG.UCSRA as usize] & UCSRA_RXC, 0);
+    }
+
+    /// With the RX interrupt disabled, the flag is still there to be polled.
+    #[test]
+    fn receive_without_the_interrupt() {
+        // Arrange
+        let mut atmega = ATMega328P::new("", DEFAULT_FREQ);
+        atmega.write_data(USART0_CONFIG.UCSRC as u16, UCSRC_UCSZ0 | UCSRC_UCSZ1);
+        atmega.write_data(USART0_CONFIG.UCSRB as u16, UCSRB_RXEN);
+
+        // Act
+        atmega.usart_receive(b"A");
+        wait_for_a_char(&mut atmega);
+
+        // Assert
+        assert_ne!(atmega.cpu.data[USART0_CONFIG.UCSRA as usize] & UCSRA_RXC, 0);
+        assert_eq!(atmega.cpu.next_interrupt, -1);
+        assert_eq!(atmega.read_data(USART0_CONFIG.UDR as u16), b'A');
+        assert_eq!(atmega.cpu.data[USART0_CONFIG.UCSRA as usize] & UCSRA_RXC, 0);
     }
 
     #[test]

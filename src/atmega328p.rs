@@ -60,6 +60,7 @@ impl ATMega328P {
         // Universal Synchronous/Asynchronous Receiver Transmitter
         usart.add_ucsrb_handler(&mut write_hooks);
         usart.add_udr_handler(&mut write_hooks);
+        usart.add_udr_read_hook(&mut read_hooks);
 
         // GPIO Ports
         port_b.add_ddr_handler(&mut write_hooks, 0);
