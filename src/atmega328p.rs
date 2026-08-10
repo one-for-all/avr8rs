@@ -65,12 +65,15 @@ impl ATMega328P {
         // GPIO Ports
         port_b.add_ddr_handler(&mut write_hooks, 0);
         port_b.add_port_handler(&mut write_hooks, 0);
+        port_b.add_pin_handler(&mut write_hooks, 0);
 
         port_c.add_ddr_handler(&mut write_hooks, 1);
         port_c.add_port_handler(&mut write_hooks, 1);
+        port_c.add_pin_handler(&mut write_hooks, 1);
 
         port_d.add_ddr_handler(&mut write_hooks, 2);
         port_d.add_port_handler(&mut write_hooks, 2);
+        port_d.add_pin_handler(&mut write_hooks, 2);
 
         let ports = [port_b, port_c, port_d];
 
