@@ -7,7 +7,7 @@ use crate::{
     peripheral::{
         eeprom::{AVREEPROM, EEPROM_CONFIG},
         i2c::{AVRI2C, TWI_CONFIG, bus::I2CBus},
-        port::{AVRIOPort, PORTB_CONFIG, PORTC_CONFIG, PORTD_CONFIG},
+        port::{AVRIOPort, PORTB_CONFIG, PORTC_CONFIG, PORTD_CONFIG, add_interrupt_hooks},
         timer::{AVRTimer, NUM_TIMERS, TIMER_0_CONFIG, TIMER_1_CONFIG},
         usart::{AVRUSART, USART0_CONFIG},
     },
@@ -74,6 +74,8 @@ impl ATMega328P {
         port_d.add_ddr_handler(&mut write_hooks, 2);
         port_d.add_port_handler(&mut write_hooks, 2);
         port_d.add_pin_handler(&mut write_hooks, 2);
+
+        add_interrupt_hooks(&mut write_hooks);
 
         let ports = [port_b, port_c, port_d];
 
@@ -149,7 +151,11 @@ impl ATMega328P {
             let interrupt = self.cpu.pending_interrupts[next_interrupt as usize].unwrap();
             // println!("interrupt: {}", next_interrupt);
             avr_interrupt(&mut self.cpu, interrupt.address);
-            self.cpu.clear_interrupt(&interrupt, true);
+            // A level-triggered interrupt stays pending: it is the condition on
+            // the pin, not the handler running, that ends it.
+            if !interrupt.constant {
+                self.cpu.clear_interrupt(&interrupt, true);
+            }
         }
     }
 }

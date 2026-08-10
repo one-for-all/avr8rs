@@ -92,6 +92,7 @@ impl AVRUSART {
             enable_register: config.UCSRB as u16,
             enable_mask: UCSRB_UDRIE,
             inverse_flag: false,
+            constant: false,
         };
         let txc = AVRInterruptConfig {
             address: config.tx_complete_interrupt,
@@ -100,6 +101,7 @@ impl AVRUSART {
             enable_register: config.UCSRB as u16,
             enable_mask: UCSRB_TXCIE,
             inverse_flag: false,
+            constant: false,
         };
         let rxc = AVRInterruptConfig {
             address: config.rx_complete_interrupt,
@@ -108,6 +110,7 @@ impl AVRUSART {
             enable_register: config.UCSRB as u16,
             enable_mask: UCSRB_RXCIE,
             inverse_flag: false,
+            constant: false,
         };
         Self {
             config,

@@ -86,6 +86,7 @@ impl AVRTimer {
             flag_register: config.TIFR as u16,
             flag_mask: config.TOV,
             inverse_flag: false,
+            constant: false,
         };
         let ocfa = AVRInterruptConfig {
             address: config.compa_interrupt,
@@ -94,6 +95,7 @@ impl AVRTimer {
             flag_register: config.TIFR as u16,
             flag_mask: config.OCFA,
             inverse_flag: false,
+            constant: false,
         };
         let max = ternary!((config.bits == 16) as u8, 0xffff, 0xff);
         AVRTimer {

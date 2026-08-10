@@ -187,10 +187,14 @@ impl CPU {
     pub fn set_interrupt_flag(&mut self, interrupt: AVRInterruptConfig) {
         let flag_register = interrupt.flag_register;
         let flag_mask = interrupt.flag_mask;
-        if interrupt.inverse_flag {
-            self.data[flag_register as usize] &= !flag_mask;
-        } else {
-            self.data[flag_register as usize] |= flag_mask;
+        // A level-triggered interrupt has no flag to raise: what keeps it
+        // pending is the condition itself, not a bit the chip latched.
+        if !interrupt.constant {
+            if interrupt.inverse_flag {
+                self.data[flag_register as usize] &= !flag_mask;
+            } else {
+                self.data[flag_register as usize] |= flag_mask;
+            }
         }
         // println!("set interrupt flag");
 

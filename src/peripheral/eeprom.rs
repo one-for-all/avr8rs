@@ -55,8 +55,8 @@ impl AVREEPROM {
             flag_mask: EEPE,
             enable_register: config.EECR as u16,
             enable_mask: EERIE,
-            // TODO: add constant and inverse flag
             inverse_flag: true,
+            constant: false,
         };
         Self {
             config,

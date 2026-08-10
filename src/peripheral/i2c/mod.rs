@@ -72,6 +72,7 @@ impl AVRI2C {
             enable_register: config.TWCR as u16,
             enable_mask: TWCR_TWIE,
             inverse_flag: false,
+            constant: false,
         };
         let mut i2c = Self {
             config,

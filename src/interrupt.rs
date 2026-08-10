@@ -9,8 +9,13 @@ pub struct AVRInterruptConfig {
     pub enable_mask: u8,
     pub flag_register: u16,
     pub flag_mask: u8,
-    // TODO(EEPROM): add constant flag
     pub inverse_flag: bool,
+
+    /// Whether the interrupt is level-triggered rather than edge-triggered: it
+    /// stays pending while its condition holds, so running the handler does not
+    /// clear it and it fires again as soon as interrupts are re-enabled. Only
+    /// an external interrupt set to the low-level mode works this way.
+    pub constant: bool,
 }
 
 pub fn avr_interrupt(cpu: &mut CPU, addr: u8) {
