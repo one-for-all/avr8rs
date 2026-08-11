@@ -58,6 +58,14 @@ impl ArduinoNano {
         self.atmega328p.port_pin_read(port, bit)
     }
 
+    /// Hold an analog pin (A0-A5, i.e. pin 14-19) at `volts`, as a sensor wired
+    /// to it would: the sketch's `analogRead(pin)` then converts that voltage.
+    pub fn set_analog_pin(&mut self, pin: u8, volts: Float) {
+        let (port, channel) = pin_port(pin);
+        assert_eq!(port, "C", "pin {} is not an analog input", pin);
+        self.atmega328p.set_adc_channel(channel as usize, volts);
+    }
+
     /// What the board drives onto an Arduino pin, for devices wired to it.
     pub fn pin_state(&self, pin: u8) -> PinState {
         let (port, bit) = pin_port(pin);

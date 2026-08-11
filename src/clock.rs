@@ -9,6 +9,8 @@ pub enum AVRClockEventType {
     /// one direction's pending event does not cancel the other's.
     USARTReceive,
     I2C,
+    /// An ADC conversion finishing.
+    ADC,
     EEPROMFinish,        // TODO(EEPROM): better naming
     EEPROMWriteComplete, // TODO(EEPROM): better naming
 }

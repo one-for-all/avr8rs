@@ -5,6 +5,7 @@ use crate::{
     instruction::avr_instruction,
     interrupt::avr_interrupt,
     peripheral::{
+        adc::{ADC_CONFIG, AVRADC},
         eeprom::{AVREEPROM, EEPROM_CONFIG},
         i2c::{AVRI2C, TWI_CONFIG, bus::I2CBus},
         port::{AVRIOPort, PORTB_CONFIG, PORTC_CONFIG, PORTD_CONFIG, add_interrupt_hooks},
@@ -28,6 +29,7 @@ pub struct ATMega328P {
     pub ports: [AVRIOPort; 3], // B, C, D
     pub i2c: AVRI2C,
     pub eeprom: AVREEPROM,
+    pub adc: AVRADC,
 
     // data hooks
     pub read_hooks: HashMap<u16, PeripheralMemoryReadHook>,
@@ -47,6 +49,7 @@ impl ATMega328P {
         let port_d = AVRIOPort::new(PORTD_CONFIG);
         let i2c = AVRI2C::new(TWI_CONFIG, freq_hz, &mut cpu);
         let eeprom = AVREEPROM::new(EEPROM_CONFIG, 1024);
+        let adc = AVRADC::new(ADC_CONFIG);
 
         let mut read_hooks: HashMap<u16, PeripheralMemoryReadHook> = HashMap::new();
 
@@ -85,6 +88,9 @@ impl ATMega328P {
         // EEPROM
         eeprom.add_EECR_write_hook(&mut write_hooks);
 
+        // Analog-to-digital converter
+        adc.add_hooks(&mut write_hooks);
+
         let atmega328p = Self {
             cpu,
             timers,
@@ -92,6 +98,7 @@ impl ATMega328P {
             ports,
             i2c,
             eeprom,
+            adc,
             read_hooks,
             write_hooks,
         };
